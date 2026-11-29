@@ -81,10 +81,112 @@ SystemMonitorApp::SystemMonitorApp(Monitor& monitor, float width, float height, 
 
     seg_plate_pos_ = static_cast<float>(monitor_.scope());
     selection_.application = (monitor_.scope() == 0);
+
+    global_menu_.start(build_global_menu_state());
 }
 
 SystemMonitorApp::~SystemMonitorApp() {
+    global_menu_.stop();
     theme_client_.stop();
+}
+
+GlobalMenuState SystemMonitorApp::build_global_menu_state() const {
+    GlobalMenuState st;
+    st.current_page = current_page_;
+    st.gpu_available = monitor_.metrics().gpuAvailable;
+    st.scope = monitor_.scope();
+    st.interval_ms = monitor_.interval();
+    st.dark_mode = dark_mode_;
+    const ProcessList& list = (monitor_.scope() == 0) ? monitor_.applications() : monitor_.processes();
+    st.sort_column = list.sortColumn();
+    const ProcessRecord* sel = selected_record();
+    st.has_selection = (sel != nullptr);
+    st.can_manage_selection = (sel != nullptr && Monitor::canManage(*sel));
+    return st;
+}
+
+void SystemMonitorApp::handle_global_menu_action(GlobalMenuAction action) {
+    using A = GlobalMenuAction;
+    switch (action) {
+        case A::FocusSearch:
+            set_current_page(0);
+            search_focused_ = true;
+            cursor_blink_ = 0.0f;
+            break;
+        case A::ClearSearch:
+            monitor_.processes().setSearch("");
+            monitor_.applications().setSearch("");
+            break;
+        case A::IntervalFast:
+            monitor_.setInterval(500);
+            show_toast("Update speed: Fast (0.5s)");
+            break;
+        case A::IntervalNormal:
+            monitor_.setInterval(1000);
+            show_toast("Update speed: Normal (1.0s)");
+            break;
+        case A::IntervalSlow:
+            monitor_.setInterval(2000);
+            show_toast("Update speed: Slow (2.0s)");
+            break;
+        case A::QuitApp:
+            should_quit_ = true;
+            break;
+        case A::PageProcesses: set_current_page(0); break;
+        case A::PageCpu:       set_current_page(1); break;
+        case A::PageMemory:    set_current_page(2); break;
+        case A::PageNetwork:   set_current_page(3); break;
+        case A::PageDisk:      set_current_page(4); break;
+        case A::PageGpu:
+            if (monitor_.metrics().gpuAvailable) set_current_page(5);
+            break;
+        case A::ToggleDarkMode:
+            toggle_dark_mode();
+            break;
+        case A::ScopeApps:
+            set_current_page(0);
+            monitor_.setScope(0);
+            break;
+        case A::ScopeMyProcesses:
+            set_current_page(0);
+            monitor_.setScope(1);
+            break;
+        case A::ScopeAllProcesses:
+            set_current_page(0);
+            monitor_.setScope(2);
+            break;
+        case A::SortByName:
+            set_current_page(0);
+            monitor_.sortBy("name");
+            break;
+        case A::SortByCpu:
+            set_current_page(0);
+            monitor_.sortBy("cpu");
+            break;
+        case A::SortByMemory:
+            set_current_page(0);
+            monitor_.sortBy("memory");
+            break;
+        case A::SortByPid:
+            set_current_page(0);
+            monitor_.sortBy("pid");
+            break;
+        case A::ProcessDetails:
+            if (selected_record()) open_details_modal();
+            break;
+        case A::EndProcess:
+            if (const ProcessRecord* sel = selected_record(); sel && Monitor::canManage(*sel)) {
+                open_confirm_modal(false);
+            }
+            break;
+        case A::ForceQuitProcess:
+            if (const ProcessRecord* sel = selected_record(); sel && Monitor::canManage(*sel)) {
+                open_confirm_modal(true);
+            }
+            break;
+        case A::None:
+            break;
+    }
 }
 
 void SystemMonitorApp::apply_system_theme(const obsidian::ThemeEvent& ev) {
@@ -227,6 +329,12 @@ std::string SystemMonitorApp::format_running_time(const ProcessRecord& proc) con
 
 void SystemMonitorApp::update(float dt) {
     monitor_.tick();
+
+    // Drain Global Menu actions and keep menu state synchronized
+    for (GlobalMenuAction act : global_menu_.take_pending_actions()) {
+        handle_global_menu_action(act);
+    }
+    global_menu_.sync_state(build_global_menu_state());
 
     // Drain live theme events from obsidian-shell.sock safely on the main GUI thread
     if (theme_ev_dirty_.exchange(false, std::memory_order_acq_rel)) {

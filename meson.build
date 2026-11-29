@@ -16,6 +16,7 @@ backend_os_lib = cpp.find_library('nisaba_backend_os', required : true)
 # 2. System, Windowing & GPU Dependencies
 gl_dep = dependency('gl', required : false)
 glew_dep = dependency('glew', required : false)
+dbus_dep = dependency('dbus-1', required : false)
 threads_dep = dependency('threads', required : true)
 wayland_client_dep = dependency('wayland-client', required : true)
 dl_dep = cpp.find_library('dl', required : false)
@@ -45,6 +46,11 @@ if glew_dep.found()
   sysmon_cpp_args += '-DNISABA_GLEW=1'
 endif
 
+if dbus_dep.found()
+  sysmon_deps += dbus_dep
+  sysmon_cpp_args += '-DSYSMON_HAS_DBUS=1'
+endif
+
 if dl_dep.found()
   sysmon_deps += dl_dep
 endif
@@ -58,6 +64,7 @@ sysmon_sources = files(
   'src/main.cpp',
   'src/csd_frame.cpp',
   'src/embedded_font.cpp',
+  'src/global_menu_exporter.cpp',
   'src/system_telemetry.cpp',
   'src/system_monitor_app.cpp',
 )

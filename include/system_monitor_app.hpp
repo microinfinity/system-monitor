@@ -8,6 +8,7 @@
 #include "nisaba/backend_os/window.hpp"
 
 #include "csd_frame.hpp"
+#include "global_menu_exporter.hpp"
 #include "theme.hpp"
 #include "system_telemetry.hpp"
 #include <obsidian/theme_client.hpp>
@@ -75,8 +76,11 @@ private:
     std::mutex theme_ev_mutex_;
     obsidian::ThemeEvent pending_theme_ev_{};
     std::atomic<bool> theme_ev_dirty_{false};
+    GlobalMenuExporter global_menu_;
 
     void apply_system_theme(const obsidian::ThemeEvent& ev);
+    GlobalMenuState build_global_menu_state() const;
+    void handle_global_menu_action(GlobalMenuAction action);
 
     // Subtle header theme toggle button (Sun / Moon) at top-right of titlebar
     nisaba::Rect rect_theme_toggle_{};
